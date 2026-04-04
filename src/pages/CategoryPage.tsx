@@ -2,14 +2,15 @@ import { useParams, Link } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
-import { CATEGORIES, SAMPLE_PRODUCTS } from "@/lib/constants";
+import { CATEGORIES } from "@/lib/constants";
+import { useProducts } from "@/hooks/useProducts";
 import { ChevronRight } from "lucide-react";
 import { useScrollAnimation } from "@/hooks/useScrollAnimation";
 
 const CategoryPage = () => {
   const { id } = useParams();
   const category = CATEGORIES.find(c => c.id === id);
-  const products = SAMPLE_PRODUCTS.filter(p => p.category === id);
+  const { data: dbProducts = [], isLoading } = useProducts(id);
   const anim = useScrollAnimation();
 
   if (!category) {
@@ -28,12 +29,22 @@ const CategoryPage = () => {
   }
 
   const Icon = category.icon;
+  const products = dbProducts.map(p => ({
+    id: p.id,
+    name: p.name,
+    price: Number(p.price),
+    originalPrice: p.original_price ? Number(p.original_price) : undefined,
+    image: p.image_url || "",
+    category: p.categories?.slug || "",
+    rating: Number(p.rating),
+    reviews: p.review_count,
+    badge: p.featured ? "Featured" : undefined,
+  }));
 
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
 
-      {/* Banner */}
       <section className="bg-gradient-to-r from-primary/10 to-primary/5 py-16">
         <div className="container mx-auto px-4">
           <div className="flex items-center gap-1 text-sm text-muted-foreground mb-4">
@@ -57,7 +68,16 @@ const CategoryPage = () => {
 
       <section className="py-12 flex-1">
         <div ref={anim.ref} className={`container mx-auto px-4 transition-all duration-700 ${anim.isVisible ? 'animate-fade-in-up' : 'opacity-0'}`}>
-          {products.length > 0 ? (
+          {isLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="bg-card border rounded-lg overflow-hidden animate-pulse">
+                  <div className="aspect-[4/3] bg-muted" />
+                  <div className="p-4 space-y-2"><div className="h-4 bg-muted rounded w-2/3" /><div className="h-4 bg-muted rounded w-1/4" /></div>
+                </div>
+              ))}
+            </div>
+          ) : products.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {products.map(p => <ProductCard key={p.id} {...p} />)}
             </div>
@@ -68,7 +88,6 @@ const CategoryPage = () => {
             </div>
           )}
 
-          {/* Other Categories */}
           <div className="mt-16">
             <h2 className="text-2xl font-bold mb-6">Other Categories</h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">

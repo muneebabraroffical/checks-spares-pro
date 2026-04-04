@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { SlidersHorizontal, Grid3X3, List } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,7 +9,8 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/s
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
-import { CATEGORIES, SAMPLE_PRODUCTS } from "@/lib/constants";
+import { CATEGORIES } from "@/lib/constants";
+import { useProducts } from "@/hooks/useProducts";
 
 const Shop = () => {
   const [searchParams] = useSearchParams();
@@ -17,13 +18,24 @@ const Shop = () => {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 500]);
   const searchQuery = searchParams.get("search") || "";
+  const { data: dbProducts = [], isLoading } = useProducts();
 
   const toggleCategory = (id: string) => {
     setSelectedCategories(prev => prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]);
   };
 
   const filteredProducts = useMemo(() => {
-    let products = [...SAMPLE_PRODUCTS];
+    let products = dbProducts.map(p => ({
+      id: p.id,
+      name: p.name,
+      price: Number(p.price),
+      originalPrice: p.original_price ? Number(p.original_price) : undefined,
+      image: p.image_url || "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=400",
+      category: p.categories?.slug || "",
+      rating: Number(p.rating),
+      reviews: p.review_count,
+      badge: p.featured ? "Featured" : undefined,
+    }));
     if (searchQuery) products = products.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()));
     if (selectedCategories.length > 0) products = products.filter(p => selectedCategories.includes(p.category));
     products = products.filter(p => p.price >= priceRange[0] && p.price <= priceRange[1]);
@@ -31,7 +43,7 @@ const Shop = () => {
     else if (sortBy === "price-high") products.sort((a, b) => b.price - a.price);
     else if (sortBy === "rating") products.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     return products;
-  }, [searchQuery, selectedCategories, priceRange, sortBy]);
+  }, [dbProducts, searchQuery, selectedCategories, priceRange, sortBy]);
 
   const FilterSidebar = () => (
     <div className="space-y-6">
@@ -98,7 +110,20 @@ const Shop = () => {
             <FilterSidebar />
           </aside>
           <div className="flex-1">
-            {filteredProducts.length > 0 ? (
+            {isLoading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="bg-card border rounded-lg overflow-hidden animate-pulse">
+                    <div className="aspect-[4/3] bg-muted" />
+                    <div className="p-4 space-y-2">
+                      <div className="h-3 bg-muted rounded w-1/3" />
+                      <div className="h-4 bg-muted rounded w-2/3" />
+                      <div className="h-4 bg-muted rounded w-1/4" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : filteredProducts.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
                 {filteredProducts.map(product => <ProductCard key={product.id} {...product} />)}
               </div>

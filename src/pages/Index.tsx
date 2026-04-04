@@ -3,7 +3,8 @@ import { Search, Truck, Shield, Clock, ChevronRight, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useScrollAnimation, useCountUp } from "@/hooks/useScrollAnimation";
-import { CATEGORIES, SAMPLE_PRODUCTS } from "@/lib/constants";
+import { CATEGORIES } from "@/lib/constants";
+import { useFeaturedProducts } from "@/hooks/useProducts";
 import ProductCard from "@/components/ProductCard";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -26,6 +27,7 @@ const Index = () => {
   const catAnim = useScrollAnimation();
   const prodAnim = useScrollAnimation();
   const whyAnim = useScrollAnimation();
+  const { data: featuredProducts = [] } = useFeaturedProducts();
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -97,8 +99,19 @@ const Index = () => {
             <Button variant="outline" asChild><Link to="/shop">View All <ChevronRight className="h-4 w-4 ml-1" /></Link></Button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {SAMPLE_PRODUCTS.map((product) => (
-              <ProductCard key={product.id} {...product} />
+            {featuredProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                id={product.id}
+                name={product.name}
+                price={Number(product.price)}
+                originalPrice={product.original_price ? Number(product.original_price) : undefined}
+                image={product.image_url || "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=400"}
+                category={product.categories?.slug || ""}
+                rating={Number(product.rating)}
+                reviews={product.review_count}
+                badge={product.featured ? "Featured" : undefined}
+              />
             ))}
           </div>
         </div>
