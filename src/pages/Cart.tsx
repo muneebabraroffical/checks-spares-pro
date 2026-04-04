@@ -93,8 +93,8 @@ const Cart = () => {
               <Input placeholder="Coupon code" className="h-9" />
               <Button variant="outline" size="sm">Apply</Button>
             </div>
-            <Button className="w-full mt-4" size="lg" onClick={() => toast.success("Checkout feature coming soon!")}>
-              Proceed to Checkout
+            <Button className="w-full mt-4" size="lg" asChild>
+              <Link to="/checkout">Proceed to Checkout</Link>
             </Button>
           </div>
         </div>
