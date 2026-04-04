@@ -6,16 +6,29 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
-import { SAMPLE_PRODUCTS } from "@/lib/constants";
+import { useProduct, useProducts } from "@/hooks/useProducts";
 import { useCart } from "@/contexts/CartContext";
 import { toast } from "sonner";
 import { useState } from "react";
 
 const ProductDetail = () => {
   const { id } = useParams();
-  const product = SAMPLE_PRODUCTS.find(p => p.id === id);
+  const { data: product, isLoading } = useProduct(id || "");
+  const { data: allProducts = [] } = useProducts();
   const [quantity, setQuantity] = useState(1);
   const { addItem } = useCart();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" />
+        </div>
+        <Footer />
+      </div>
+    );
+  }
 
   if (!product) {
     return (
@@ -32,19 +45,30 @@ const ProductDetail = () => {
     );
   }
 
-  const relatedProducts = SAMPLE_PRODUCTS.filter(p => p.id !== id).slice(0, 4);
+  const relatedProducts = allProducts
+    .filter(p => p.id !== product.id && p.category_id === product.category_id)
+    .slice(0, 4);
 
   const handleAddToCart = () => {
     for (let i = 0; i < quantity; i++) {
-      addItem({ id: product.id, name: product.name, price: product.price, image: product.image, category: product.category });
+      addItem({
+        id: product.id,
+        name: product.name,
+        price: Number(product.price),
+        image: product.image_url || "",
+        category: product.categories?.slug || "",
+      });
     }
     toast.success(`${quantity}x ${product.name} added to cart`);
   };
 
+  const price = Number(product.price);
+  const originalPrice = product.original_price ? Number(product.original_price) : null;
+  const rating = Number(product.rating);
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
-
       <div className="container mx-auto px-4 py-8 flex-1">
         {/* Breadcrumb */}
         <div className="flex items-center gap-1 text-sm text-muted-foreground mb-6">
@@ -56,60 +80,51 @@ const ProductDetail = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 mb-16">
-          {/* Image */}
           <div className="rounded-xl overflow-hidden bg-muted aspect-square">
-            <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+            <img src={product.image_url || ""} alt={product.name} className="w-full h-full object-cover" />
           </div>
 
-          {/* Details */}
           <div>
-            {product.badge && <Badge className="mb-3">{product.badge}</Badge>}
+            {product.featured && <Badge className="mb-3">Featured</Badge>}
             <h1 className="text-3xl font-bold mb-2">{product.name}</h1>
-            <p className="text-sm text-muted-foreground capitalize mb-4">{product.category.replace(/-/g, " ")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{product.categories?.name || ""}</p>
+            {product.brand && <p className="text-sm text-muted-foreground mb-4">Brand: <span className="font-medium text-foreground">{product.brand}</span></p>}
 
             <div className="flex items-center gap-2 mb-6">
               <div className="flex items-center">
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} className={`h-5 w-5 ${i < Math.floor(product.rating || 0) ? "fill-warning text-warning" : "text-muted"}`} />
+                  <Star key={i} className={`h-5 w-5 ${i < Math.floor(rating) ? "fill-warning text-warning" : "text-muted"}`} />
                 ))}
               </div>
-              <span className="font-medium">{product.rating}</span>
-              <span className="text-muted-foreground">({product.reviews} reviews)</span>
+              <span className="font-medium">{rating}</span>
+              <span className="text-muted-foreground">({product.review_count} reviews)</span>
             </div>
 
             <div className="flex items-baseline gap-3 mb-6">
-              <span className="text-3xl font-bold text-primary">${product.price.toFixed(2)}</span>
-              {product.originalPrice && (
+              <span className="text-3xl font-bold text-primary">${price.toFixed(2)}</span>
+              {originalPrice && (
                 <>
-                  <span className="text-lg text-muted-foreground line-through">${product.originalPrice.toFixed(2)}</span>
+                  <span className="text-lg text-muted-foreground line-through">${originalPrice.toFixed(2)}</span>
                   <Badge variant="secondary" className="text-destructive">
-                    Save {Math.round((1 - product.price / product.originalPrice) * 100)}%
+                    Save {Math.round((1 - price / originalPrice) * 100)}%
                   </Badge>
                 </>
               )}
             </div>
 
-            <p className="text-muted-foreground mb-6">
-              High-quality auto spare part designed for optimal performance and durability. Compatible with a wide range of vehicle makes and models.
-            </p>
+            <p className="text-muted-foreground mb-6">{product.description || "High-quality auto spare part designed for optimal performance and durability."}</p>
 
-            {/* Quantity + Add to cart */}
             <div className="flex items-center gap-4 mb-6">
               <div className="flex items-center border rounded-md">
-                <Button variant="ghost" size="icon" className="h-10 w-10" onClick={() => setQuantity(Math.max(1, quantity - 1))}>
-                  <Minus className="h-4 w-4" />
-                </Button>
+                <Button variant="ghost" size="icon" className="h-10 w-10" onClick={() => setQuantity(Math.max(1, quantity - 1))}><Minus className="h-4 w-4" /></Button>
                 <span className="w-12 text-center font-medium">{quantity}</span>
-                <Button variant="ghost" size="icon" className="h-10 w-10" onClick={() => setQuantity(quantity + 1)}>
-                  <Plus className="h-4 w-4" />
-                </Button>
+                <Button variant="ghost" size="icon" className="h-10 w-10" onClick={() => setQuantity(quantity + 1)}><Plus className="h-4 w-4" /></Button>
               </div>
-              <Button size="lg" className="flex-1" onClick={handleAddToCart}>
-                <ShoppingCart className="h-5 w-5 mr-2" /> Add to Cart
+              <Button size="lg" className="flex-1" onClick={handleAddToCart} disabled={!product.in_stock}>
+                <ShoppingCart className="h-5 w-5 mr-2" /> {product.in_stock ? "Add to Cart" : "Out of Stock"}
               </Button>
             </div>
 
-            {/* Features */}
             <div className="grid grid-cols-3 gap-4 p-4 bg-muted rounded-lg">
               {[
                 { icon: Truck, label: "Free Shipping" },
@@ -137,15 +152,15 @@ const ProductDetail = () => {
               <table className="w-full text-sm">
                 <tbody>
                   {[
-                    ["Part Type", product.category.replace(/-/g, " ")],
+                    ["Part Type", product.categories?.name || "—"],
+                    ["Brand", product.brand || "—"],
                     ["Material", "Premium Grade"],
                     ["Warranty", "2 Years"],
                     ["OEM Compatible", "Yes"],
-                    ["Weight", "1.2 kg"],
                   ].map(([k, v]) => (
                     <tr key={k} className="border-b last:border-0">
                       <td className="py-3 font-medium text-muted-foreground w-40">{k}</td>
-                      <td className="py-3 capitalize">{v}</td>
+                      <td className="py-3">{v}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -166,7 +181,8 @@ const ProductDetail = () => {
             <div className="bg-card border rounded-lg p-6 space-y-4">
               {[
                 { name: "John D.", rating: 5, text: "Perfect fit for my Camry. Excellent quality!", date: "2 weeks ago" },
-                { name: "Sarah M.", rating: 4, text: "Good quality, fast shipping. Slightly different shade but works perfectly.", date: "1 month ago" },
+                { name: "Sarah M.", rating: 4, text: "Good quality, fast shipping. Works perfectly.", date: "1 month ago" },
+                { name: "Ahmed K.", rating: 5, text: "Best quality parts. Will order again for sure!", date: "3 weeks ago" },
               ].map((review, i) => (
                 <div key={i} className="border-b last:border-0 pb-4 last:pb-0">
                   <div className="flex items-center gap-2 mb-1">
@@ -182,14 +198,27 @@ const ProductDetail = () => {
         </Tabs>
 
         {/* Related */}
-        <div>
-          <h2 className="text-2xl font-bold mb-6">Related Products</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {relatedProducts.map(p => <ProductCard key={p.id} {...p} />)}
+        {relatedProducts.length > 0 && (
+          <div>
+            <h2 className="text-2xl font-bold mb-6">Related Products</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {relatedProducts.map(p => (
+                <ProductCard
+                  key={p.id}
+                  id={p.id}
+                  name={p.name}
+                  price={Number(p.price)}
+                  originalPrice={p.original_price ? Number(p.original_price) : undefined}
+                  image={p.image_url || ""}
+                  category={p.categories?.slug || ""}
+                  rating={Number(p.rating)}
+                  reviews={p.review_count}
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
-
       <Footer />
     </div>
   );
