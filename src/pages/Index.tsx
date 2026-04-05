@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Search, Truck, Shield, Clock, ChevronRight, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,7 @@ import { useFeaturedProducts } from "@/hooks/useProducts";
 import ProductCard from "@/components/ProductCard";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
 const StatCounter = ({ end, suffix, label }: { end: number; suffix: string; label: string }) => {
   const { ref, isVisible } = useScrollAnimation();
@@ -29,6 +30,34 @@ const Index = () => {
   const whyAnim = useScrollAnimation();
   const { data: featuredProducts = [] } = useFeaturedProducts();
 
+  // Dynamic hero content from site_settings
+  const [heroContent, setHeroContent] = useState({
+    hero_badge: "#1 Auto Spare Parts Store",
+    hero_title: "Find The Right Spare Parts For Your Vehicle",
+    hero_subtitle: "Quality auto parts from trusted brands. Fast delivery, warranty guaranteed, and expert support.",
+  });
+
+  useEffect(() => {
+    supabase.from("site_settings").select("key, value")
+      .in("key", ["hero_badge", "hero_title", "hero_subtitle"])
+      .then(({ data }) => {
+        if (data && data.length > 0) {
+          const updates: Record<string, string> = {};
+          data.forEach(d => { updates[d.key] = d.value; });
+          setHeroContent(prev => ({ ...prev, ...updates }));
+        }
+      });
+  }, []);
+
+  // Split hero title to highlight "Spare Parts"
+  const renderTitle = () => {
+    const title = heroContent.hero_title;
+    const parts = title.split(/(Spare Parts)/i);
+    return parts.map((part, i) =>
+      part.toLowerCase() === "spare parts" ? <span key={i} className="text-primary">{part}</span> : part
+    );
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
@@ -38,15 +67,19 @@ const Index = () => {
         <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1920')] bg-cover bg-center opacity-5" />
         <div ref={heroAnim.ref} className={`container mx-auto px-4 relative z-10 transition-all duration-700 ${heroAnim.isVisible ? 'animate-fade-in-up' : 'opacity-0'}`}>
           <div className="max-w-2xl mx-auto text-center">
-            <span className="inline-block bg-primary/10 text-primary px-4 py-1.5 rounded-full text-sm font-medium mb-6">
-              #1 Auto Spare Parts Store
-            </span>
+            {heroContent.hero_badge && (
+              <span className="inline-block bg-primary/10 text-primary px-4 py-1.5 rounded-full text-sm font-medium mb-6">
+                {heroContent.hero_badge}
+              </span>
+            )}
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-6">
-              Find The Right <span className="text-primary">Spare Parts</span> For Your Vehicle
+              {renderTitle()}
             </h1>
-            <p className="text-lg text-muted-foreground mb-8 max-w-lg mx-auto">
-              Quality auto parts from trusted brands. Fast delivery, warranty guaranteed, and expert support.
-            </p>
+            {heroContent.hero_subtitle && (
+              <p className="text-lg text-muted-foreground mb-8 max-w-lg mx-auto">
+                {heroContent.hero_subtitle}
+              </p>
+            )}
             <form className="flex gap-2 max-w-lg mx-auto mb-6" onSubmit={(e) => e.preventDefault()}>
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
@@ -72,12 +105,9 @@ const Index = () => {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
             {CATEGORIES.map((cat, i) => (
-              <Link
-                key={cat.id}
-                to={`/category/${cat.id}`}
+              <Link key={cat.id} to={`/category/${cat.id}`}
                 className="group bg-card border rounded-xl p-5 text-center hover-lift"
-                style={{ animationDelay: `${i * 50}ms` }}
-              >
+                style={{ animationDelay: `${i * 50}ms` }}>
                 <div className="w-12 h-12 mx-auto mb-3 bg-primary/10 rounded-xl flex items-center justify-center group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-300">
                   <cat.icon className="h-6 w-6" />
                 </div>
@@ -100,18 +130,11 @@ const Index = () => {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {featuredProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                id={product.id}
-                name={product.name}
-                price={Number(product.price)}
-                originalPrice={product.original_price ? Number(product.original_price) : undefined}
+              <ProductCard key={product.id} id={product.id} name={product.name}
+                price={Number(product.price)} originalPrice={product.original_price ? Number(product.original_price) : undefined}
                 image={product.image_url || "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=400"}
-                category={product.categories?.slug || ""}
-                rating={Number(product.rating)}
-                reviews={product.review_count}
-                badge={product.featured ? "Featured" : undefined}
-              />
+                category={product.categories?.slug || ""} rating={Number(product.rating)}
+                reviews={product.review_count} badge={product.featured ? "Featured" : undefined} />
             ))}
           </div>
         </div>
