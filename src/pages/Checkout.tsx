@@ -32,7 +32,7 @@ const Checkout = () => {
   const total = totalPrice + shipping + tax;
 
   const [form, setForm] = useState({
-    fullName: "", phone: "", address: "", city: "", state: "", zip: "", paymentMethod: "cod",
+    fullName: "", phone: "", email: "", address: "", city: "", state: "", zip: "", paymentMethod: "cod",
   });
 
   const updateField = (field: string, value: string) => setForm(prev => ({ ...prev, [field]: value }));
@@ -43,19 +43,20 @@ const Checkout = () => {
   }
 
   const handlePlaceOrder = async () => {
-    if (!user) { toast.error("Please login first"); navigate("/login"); return; }
     if (!form.fullName || !form.phone || !form.address || !form.city) {
-      toast.error("Please fill all required fields");
-      return;
+      toast.error("Please fill all required fields"); return;
+    }
+    // Guest requires email
+    if (!user && !form.email) {
+      toast.error("Please provide your email address"); return;
     }
 
     setLoading(true);
     try {
       const orderNum = "CS-" + String(Math.floor(1000 + Math.random() * 9000));
 
-      const { data: order, error: orderErr } = await supabase.from("orders").insert({
+      const orderPayload: any = {
         order_number: orderNum,
-        user_id: user.id,
         total,
         shipping_name: form.fullName,
         shipping_address: form.address,
@@ -65,8 +66,16 @@ const Checkout = () => {
         shipping_phone: form.phone,
         payment_method: form.paymentMethod,
         status: "confirmed",
-      }).select().single();
+      };
 
+      if (user) {
+        orderPayload.user_id = user.id;
+      } else {
+        orderPayload.guest_email = form.email;
+        orderPayload.guest_name = form.fullName;
+      }
+
+      const { data: order, error: orderErr } = await supabase.from("orders").insert(orderPayload).select().single();
       if (orderErr) throw orderErr;
 
       const orderItems = items.map(item => ({
@@ -115,8 +124,13 @@ const Checkout = () => {
             {/* Step 1: Shipping */}
             {step === 1 && (
               <Card className="animate-fade-in">
-                <CardHeader><CardTitle className="flex items-center gap-2"><MapPin className="h-5 w-5" /> Shipping Address</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="flex items-center gap-2"><MapPin className="h-5 w-5" /> Shipping Details</CardTitle></CardHeader>
                 <CardContent className="space-y-4">
+                  {!user && (
+                    <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 text-sm">
+                      <p className="text-muted-foreground">Ordering as guest. <button onClick={() => navigate("/login")} className="text-primary font-medium hover:underline">Login</button> for order tracking.</p>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <Label>Full Name *</Label>
@@ -127,28 +141,24 @@ const Checkout = () => {
                       <Input value={form.phone} onChange={e => updateField("phone", e.target.value)} placeholder="+92 300 1234567" />
                     </div>
                   </div>
+                  {!user && (
+                    <div>
+                      <Label>Email Address *</Label>
+                      <Input type="email" value={form.email} onChange={e => updateField("email", e.target.value)} placeholder="you@example.com" />
+                    </div>
+                  )}
                   <div>
                     <Label>Street Address *</Label>
                     <Input value={form.address} onChange={e => updateField("address", e.target.value)} placeholder="123 Main Street" />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <Label>City *</Label>
-                      <Input value={form.city} onChange={e => updateField("city", e.target.value)} placeholder="Lahore" />
-                    </div>
-                    <div>
-                      <Label>State/Province</Label>
-                      <Input value={form.state} onChange={e => updateField("state", e.target.value)} placeholder="Punjab" />
-                    </div>
-                    <div>
-                      <Label>Zip Code</Label>
-                      <Input value={form.zip} onChange={e => updateField("zip", e.target.value)} placeholder="54000" />
-                    </div>
+                    <div><Label>City *</Label><Input value={form.city} onChange={e => updateField("city", e.target.value)} placeholder="Lahore" /></div>
+                    <div><Label>State/Province</Label><Input value={form.state} onChange={e => updateField("state", e.target.value)} placeholder="Punjab" /></div>
+                    <div><Label>Zip Code</Label><Input value={form.zip} onChange={e => updateField("zip", e.target.value)} placeholder="54000" /></div>
                   </div>
                   <Button className="w-full mt-4" size="lg" onClick={() => {
-                    if (!form.fullName || !form.phone || !form.address || !form.city) {
-                      toast.error("Please fill all required fields"); return;
-                    }
+                    if (!form.fullName || !form.phone || !form.address || !form.city) { toast.error("Please fill all required fields"); return; }
+                    if (!user && !form.email) { toast.error("Please provide your email"); return; }
                     setStep(2);
                   }}>
                     Continue to Payment
@@ -219,7 +229,7 @@ const Checkout = () => {
                   </div>
                   <h2 className="text-2xl font-bold mb-2">Order Confirmed!</h2>
                   <p className="text-muted-foreground mb-4">Your order <span className="font-bold text-primary">{orderNumber}</span> has been placed successfully.</p>
-                  <p className="text-sm text-muted-foreground mb-8">We'll send you an email with tracking details once your order ships.</p>
+                  <p className="text-sm text-muted-foreground mb-8">We'll send you updates about your order. Save your order number for tracking.</p>
                   <div className="flex gap-3 justify-center">
                     <Button variant="outline" onClick={() => navigate("/order-tracking")}>
                       <Package className="h-4 w-4 mr-2" /> Track Order
@@ -231,7 +241,6 @@ const Checkout = () => {
             )}
           </div>
 
-          {/* Order Summary Sidebar */}
           {step < 3 && (
             <div>
               <Card className="sticky top-24">
