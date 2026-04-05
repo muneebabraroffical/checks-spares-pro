@@ -21,7 +21,7 @@ import { useProducts, useCategories, type Product } from "@/hooks/useProducts";
 import { useOrders, type Order } from "@/hooks/useOrders";
 import { useSiteSettings, useUpdateSiteSetting } from "@/hooks/useSiteSettings";
 import { supabase } from "@/integrations/supabase/client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 const statusConfig: Record<string, { label: string; color: string; icon: any }> = {
