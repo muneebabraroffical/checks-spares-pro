@@ -755,7 +755,4 @@ const OrderDetailDialog = ({ orderId, orders, onClose }: { orderId: string | nul
   );
 };
 
-// Need to import useQuery for OrderDetailDialog
-import { useQuery } from "@tanstack/react-query";
-
 export default Admin;
