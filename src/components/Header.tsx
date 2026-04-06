@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, ShoppingCart, User, Menu, ChevronDown } from "lucide-react";
+import { Search, ShoppingCart, User, Menu, ChevronDown, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { CATEGORIES } from "@/lib/constants";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -27,6 +28,7 @@ const Header = () => {
   const searchRef = useRef<HTMLDivElement>(null);
   const { totalItems } = useCart();
   const { user, signOut } = useAuth();
+  const { isAdmin } = useIsAdmin();
   const navigate = useNavigate();
 
   // Live search
@@ -44,7 +46,6 @@ const Header = () => {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Close on click outside
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) setShowResults(false);
@@ -72,7 +73,6 @@ const Header = () => {
 
   return (
     <header className="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
-      {/* Top bar - now dynamic via site_settings */}
       <BannerBar />
 
       <div className="container mx-auto px-4">
@@ -144,6 +144,13 @@ const Header = () => {
               <Search className="h-5 w-5" />
             </Button>
 
+            {/* Admin Panel Button - Only shown to admin users */}
+            {isAdmin && (
+              <Button variant="outline" size="sm" onClick={() => navigate("/admin")} className="hidden sm:inline-flex gap-1 text-xs border-primary/30 text-primary hover:bg-primary hover:text-primary-foreground">
+                <Shield className="h-3.5 w-3.5" /> Admin
+              </Button>
+            )}
+
             <Button variant="ghost" size="icon" className="relative" onClick={() => navigate("/cart")}>
               <ShoppingCart className="h-5 w-5" />
               {totalItems > 0 && (
@@ -187,6 +194,7 @@ const Header = () => {
                     <Link to="/about" className="text-lg font-medium hover:text-primary">About</Link>
                     <Link to="/contact" className="text-lg font-medium hover:text-primary">Contact</Link>
                     <Link to="/order-tracking" className="text-lg font-medium hover:text-primary">Track Order</Link>
+                    {isAdmin && <Link to="/admin" className="text-lg font-medium text-primary flex items-center gap-2"><Shield className="h-4 w-4" /> Admin Panel</Link>}
                     {!user && <Link to="/login" className="text-lg font-medium hover:text-primary">Login</Link>}
                   </div>
                 </nav>
@@ -208,7 +216,7 @@ const Header = () => {
   );
 };
 
-// Dynamic banner bar that reads from site_settings
+// Dynamic banner bar
 const BannerBar = () => {
   const [banner, setBanner] = useState<{ text: string; enabled: boolean } | null>(null);
 
