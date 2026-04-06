@@ -30,26 +30,28 @@ const Index = () => {
   const whyAnim = useScrollAnimation();
   const { data: featuredProducts = [] } = useFeaturedProducts();
 
-  // Dynamic hero content from site_settings
   const [heroContent, setHeroContent] = useState({
     hero_badge: "#1 Auto Spare Parts Store",
     hero_title: "Find The Right Spare Parts For Your Vehicle",
     hero_subtitle: "Quality auto parts from trusted brands. Fast delivery, warranty guaranteed, and expert support.",
+    hero_bg_image: "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1920",
+    feature_text_1: "Free Shipping $99+",
+    feature_text_2: "Warranty Covered",
+    feature_text_3: "Same Day Dispatch",
   });
 
   useEffect(() => {
     supabase.from("site_settings").select("key, value")
-      .in("key", ["hero_badge", "hero_title", "hero_subtitle"])
+      .in("key", ["hero_badge", "hero_title", "hero_subtitle", "hero_bg_image", "feature_text_1", "feature_text_2", "feature_text_3"])
       .then(({ data }) => {
         if (data && data.length > 0) {
           const updates: Record<string, string> = {};
-          data.forEach(d => { updates[d.key] = d.value; });
+          data.forEach(d => { if (d.value) updates[d.key] = d.value; });
           setHeroContent(prev => ({ ...prev, ...updates }));
         }
       });
   }, []);
 
-  // Split hero title to highlight "Spare Parts"
   const renderTitle = () => {
     const title = heroContent.hero_title;
     const parts = title.split(/(Spare Parts)/i);
@@ -64,7 +66,7 @@ const Index = () => {
 
       {/* Hero */}
       <section className="relative bg-gradient-to-br from-primary/5 via-background to-primary/10 py-20 lg:py-32 overflow-hidden">
-        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1920')] bg-cover bg-center opacity-5" />
+        <div className="absolute inset-0 bg-cover bg-center opacity-5" style={{ backgroundImage: `url('${heroContent.hero_bg_image}')` }} />
         <div ref={heroAnim.ref} className={`container mx-auto px-4 relative z-10 transition-all duration-700 ${heroAnim.isVisible ? 'animate-fade-in-up' : 'opacity-0'}`}>
           <div className="max-w-2xl mx-auto text-center">
             {heroContent.hero_badge && (
@@ -88,9 +90,9 @@ const Index = () => {
               <Button size="lg" className="h-12 px-6">Search</Button>
             </form>
             <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1"><Truck className="h-4 w-4 text-primary" /> Free Shipping $99+</span>
-              <span className="flex items-center gap-1"><Shield className="h-4 w-4 text-primary" /> Warranty Covered</span>
-              <span className="flex items-center gap-1"><Clock className="h-4 w-4 text-primary" /> Same Day Dispatch</span>
+              {heroContent.feature_text_1 && <span className="flex items-center gap-1"><Truck className="h-4 w-4 text-primary" /> {heroContent.feature_text_1}</span>}
+              {heroContent.feature_text_2 && <span className="flex items-center gap-1"><Shield className="h-4 w-4 text-primary" /> {heroContent.feature_text_2}</span>}
+              {heroContent.feature_text_3 && <span className="flex items-center gap-1"><Clock className="h-4 w-4 text-primary" /> {heroContent.feature_text_3}</span>}
             </div>
           </div>
         </div>
