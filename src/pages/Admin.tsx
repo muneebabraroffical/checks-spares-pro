@@ -1,9 +1,9 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Package, ShoppingCart, FolderOpen, Settings, Plus, Search, Edit, Trash2,
-  DollarSign, Eye, ArrowUpRight, LogOut, Upload, TrendingUp, Clock, CheckCircle2,
-  Truck, XCircle, Image as ImageIcon, X, BarChart3, AlertTriangle, PackageCheck
+  DollarSign, Eye, LogOut, Upload, Clock, CheckCircle2,
+  Truck, XCircle, Image as ImageIcon, X, AlertTriangle, Users, Globe
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useProducts, useCategories, type Product } from "@/hooks/useProducts";
 import { useOrders, type Order } from "@/hooks/useOrders";
 import { useSiteSettings, useUpdateSiteSetting } from "@/hooks/useSiteSettings";
+import { useImageUpload } from "@/hooks/useImageUpload";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -46,18 +47,20 @@ const Admin = () => {
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("all");
   const [orderDetailId, setOrderDetailId] = useState<string | null>(null);
-  const [newImageUrl, setNewImageUrl] = useState("");
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const updateSetting = useUpdateSiteSetting();
+  const { uploadImage, uploading } = useImageUpload();
+  const mainImageRef = useRef<HTMLInputElement>(null);
+  const additionalImageRef = useRef<HTMLInputElement>(null);
+  const heroBgRef = useRef<HTMLInputElement>(null);
 
   const { data: products = [], isLoading: productsLoading } = useProducts();
   const { data: categories = [] } = useCategories();
   const { data: orders = [], isLoading: ordersLoading } = useOrders();
   const { data: settings = {} } = useSiteSettings();
 
-  // Settings state
   const [settingsForm, setSettingsForm] = useState<Record<string, string>>({});
   const currentSettings = { ...settings, ...settingsForm };
 
@@ -85,7 +88,7 @@ const Admin = () => {
 
   const filteredOrders = useMemo(() => {
     return orders.filter(o => {
-      const matchSearch = !orderSearch || 
+      const matchSearch = !orderSearch ||
         o.order_number.toLowerCase().includes(orderSearch.toLowerCase()) ||
         (o.shipping_name && o.shipping_name.toLowerCase().includes(orderSearch.toLowerCase())) ||
         (o.guest_email && o.guest_email.toLowerCase().includes(orderSearch.toLowerCase()));
@@ -106,12 +109,36 @@ const Admin = () => {
       review_count: product.review_count, in_stock: product.in_stock,
       featured: product.featured, additional_images: [],
     });
-    // Load additional images
     supabase.from("product_images").select("image_url").eq("product_id", product.id).order("sort_order")
       .then(({ data }) => {
         if (data) setEditingProduct(prev => ({ ...prev, additional_images: data.map(d => d.image_url) }));
       });
     setProductDialog(true);
+  };
+
+  const handleMainImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = await uploadImage(file);
+    if (url) updateField("image_url", url);
+  };
+
+  const handleAdditionalImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files) return;
+    for (const file of Array.from(files)) {
+      const url = await uploadImage(file);
+      if (url) {
+        setEditingProduct(prev => ({ ...prev, additional_images: [...prev.additional_images, url] }));
+      }
+    }
+  };
+
+  const handleHeroBgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = await uploadImage(file, "hero");
+    if (url) setSettingsForm(prev => ({ ...prev, hero_bg_image: url }));
   };
 
   const handleSaveProduct = async () => {
@@ -138,7 +165,6 @@ const Admin = () => {
         productId = data.id;
       }
 
-      // Save additional images
       if (productId && editingProduct.additional_images.length > 0) {
         await supabase.from("product_images").delete().eq("product_id", productId);
         const images = editingProduct.additional_images.map((url, i) => ({
@@ -156,7 +182,7 @@ const Admin = () => {
   };
 
   const handleDeleteProduct = async (id: string) => {
-    if (!confirm("Delete this product? This cannot be undone.")) return;
+    if (!confirm("Delete this product?")) return;
     try {
       const { error } = await supabase.from("products").delete().eq("id", id);
       if (error) throw error;
@@ -186,21 +212,19 @@ const Admin = () => {
   const handleSaveSettings = async () => {
     try {
       for (const [key, value] of Object.entries(settingsForm)) {
-        await updateSetting(key, value);
+        // Upsert: try update first, if no rows matched then insert
+        const { data } = await supabase.from("site_settings").update({ value }).eq("key", key).select();
+        if (!data || data.length === 0) {
+          await supabase.from("site_settings").insert({ key, value });
+        }
       }
       setSettingsForm({});
+      queryClient.invalidateQueries({ queryKey: ["site_settings"] });
       toast.success("Settings saved!");
     } catch (err: any) { toast.error(err.message); }
   };
 
   const updateField = (field: string, value: any) => setEditingProduct(prev => ({ ...prev, [field]: value }));
-
-  const addImageUrl = () => {
-    if (newImageUrl.trim()) {
-      setEditingProduct(prev => ({ ...prev, additional_images: [...prev.additional_images, newImageUrl.trim()] }));
-      setNewImageUrl("");
-    }
-  };
 
   const removeImage = (index: number) => {
     setEditingProduct(prev => ({ ...prev, additional_images: prev.additional_images.filter((_, i) => i !== index) }));
@@ -238,7 +262,6 @@ const Admin = () => {
 
       {/* Main */}
       <main className="flex-1 overflow-auto">
-        {/* Mobile nav */}
         <div className="lg:hidden flex items-center gap-1 p-2 bg-card border-b overflow-x-auto">
           {navItems.map(item => (
             <button key={item.id} onClick={() => setActiveTab(item.id)}
@@ -286,20 +309,13 @@ const Admin = () => {
                 ))}
               </div>
 
-              {/* Recent orders */}
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Recent Orders</CardTitle>
-                </CardHeader>
+                <CardHeader><CardTitle className="text-lg">Recent Orders</CardTitle></CardHeader>
                 <CardContent className="p-0">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Order #</TableHead>
-                        <TableHead>Customer</TableHead>
-                        <TableHead>Total</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Date</TableHead>
+                        <TableHead>Order #</TableHead><TableHead>Customer</TableHead><TableHead>Total</TableHead><TableHead>Status</TableHead><TableHead>Date</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -311,12 +327,8 @@ const Admin = () => {
                             <TableCell className="font-mono font-medium text-sm">{order.order_number}</TableCell>
                             <TableCell className="text-sm">{order.shipping_name || order.guest_name || "Guest"}</TableCell>
                             <TableCell className="font-medium">${Number(order.total).toFixed(2)}</TableCell>
-                            <TableCell>
-                              <Badge variant="outline" className={`${sc.color} text-[10px]`}>{sc.label}</Badge>
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {new Date(order.created_at).toLocaleDateString()}
-                            </TableCell>
+                            <TableCell><Badge variant="outline" className={`${sc.color} text-[10px]`}>{sc.label}</Badge></TableCell>
+                            <TableCell className="text-sm text-muted-foreground">{new Date(order.created_at).toLocaleDateString()}</TableCell>
                           </TableRow>
                         );
                       })}
@@ -328,7 +340,6 @@ const Admin = () => {
                 </CardContent>
               </Card>
 
-              {/* Low stock alert */}
               {outOfStock > 0 && (
                 <Card className="border-warning/50">
                   <CardContent className="p-5">
@@ -351,7 +362,7 @@ const Admin = () => {
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="relative w-full sm:w-72">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input placeholder="Search products or brands..." className="pl-9" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
+                  <Input placeholder="Search products..." className="pl-9" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
                 </div>
                 <div className="flex gap-2">
                   <Badge variant="outline" className="text-xs">{products.length} total</Badge>
@@ -362,19 +373,14 @@ const Admin = () => {
               <Card>
                 <CardContent className="p-0">
                   {productsLoading ? (
-                    <div className="p-8 text-center text-muted-foreground">Loading products...</div>
+                    <div className="p-8 text-center text-muted-foreground">Loading...</div>
                   ) : (
                     <div className="overflow-x-auto">
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Product</TableHead>
-                            <TableHead>Category</TableHead>
-                            <TableHead>Price</TableHead>
-                            <TableHead>Brand</TableHead>
-                            <TableHead>Stock</TableHead>
-                            <TableHead>Featured</TableHead>
-                            <TableHead>Actions</TableHead>
+                            <TableHead>Product</TableHead><TableHead>Category</TableHead><TableHead>Price</TableHead>
+                            <TableHead>Brand</TableHead><TableHead>Stock</TableHead><TableHead>Featured</TableHead><TableHead>Actions</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -385,9 +391,7 @@ const Admin = () => {
                                   {product.image_url ? (
                                     <img src={product.image_url} alt="" className="w-10 h-10 rounded object-cover" />
                                   ) : (
-                                    <div className="w-10 h-10 rounded bg-muted flex items-center justify-center">
-                                      <ImageIcon className="h-4 w-4 text-muted-foreground" />
-                                    </div>
+                                    <div className="w-10 h-10 rounded bg-muted flex items-center justify-center"><ImageIcon className="h-4 w-4 text-muted-foreground" /></div>
                                   )}
                                   <span className="font-medium text-sm max-w-[200px] truncate">{product.name}</span>
                                 </div>
@@ -395,27 +399,19 @@ const Admin = () => {
                               <TableCell className="text-sm">{product.categories?.name || "—"}</TableCell>
                               <TableCell>
                                 <span className="font-medium">${Number(product.price).toFixed(2)}</span>
-                                {product.original_price && (
-                                  <span className="text-xs text-muted-foreground line-through ml-1">${Number(product.original_price).toFixed(2)}</span>
-                                )}
+                                {product.original_price && <span className="text-xs text-muted-foreground line-through ml-1">${Number(product.original_price).toFixed(2)}</span>}
                               </TableCell>
                               <TableCell className="text-sm">{product.brand || "—"}</TableCell>
                               <TableCell>
                                 <Badge variant={product.in_stock ? "default" : "destructive"} className="text-[10px]">
-                                  {product.in_stock ? "In Stock" : "Out of Stock"}
+                                  {product.in_stock ? "In Stock" : "Out"}
                                 </Badge>
                               </TableCell>
-                              <TableCell>
-                                {product.featured && <Badge variant="secondary" className="text-[10px]">Featured</Badge>}
-                              </TableCell>
+                              <TableCell>{product.featured && <Badge variant="secondary" className="text-[10px]">Featured</Badge>}</TableCell>
                               <TableCell>
                                 <div className="flex gap-1">
-                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditProduct(product)}>
-                                    <Edit className="h-4 w-4" />
-                                  </Button>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => handleDeleteProduct(product.id)}>
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditProduct(product)}><Edit className="h-4 w-4" /></Button>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => handleDeleteProduct(product.id)}><Trash2 className="h-4 w-4" /></Button>
                                 </div>
                               </TableCell>
                             </TableRow>
@@ -449,9 +445,8 @@ const Admin = () => {
                   ))}
                 </div>
               </div>
-
               {ordersLoading ? (
-                <Card><CardContent className="p-8 text-center text-muted-foreground">Loading orders...</CardContent></Card>
+                <Card><CardContent className="p-8 text-center text-muted-foreground">Loading...</CardContent></Card>
               ) : (
                 <Card>
                   <CardContent className="p-0">
@@ -459,14 +454,8 @@ const Admin = () => {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Order #</TableHead>
-                            <TableHead>Customer</TableHead>
-                            <TableHead>Items Total</TableHead>
-                            <TableHead>Payment</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead>Tracking</TableHead>
-                            <TableHead>Date</TableHead>
-                            <TableHead>Actions</TableHead>
+                            <TableHead>Order #</TableHead><TableHead>Customer</TableHead><TableHead>Total</TableHead>
+                            <TableHead>Payment</TableHead><TableHead>Status</TableHead><TableHead>Tracking</TableHead><TableHead>Date</TableHead><TableHead>Actions</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -496,16 +485,10 @@ const Admin = () => {
                                   </Select>
                                 </TableCell>
                                 <TableCell>
-                                  <Input
-                                    className="h-8 w-28 text-xs"
-                                    placeholder="Add tracking"
-                                    defaultValue={order.tracking_number || ""}
+                                  <Input className="h-8 w-28 text-xs" placeholder="Add tracking" defaultValue={order.tracking_number || ""}
                                     onBlur={e => {
-                                      if (e.target.value !== (order.tracking_number || "")) {
-                                        handleUpdateTracking(order.id, e.target.value);
-                                      }
-                                    }}
-                                  />
+                                      if (e.target.value !== (order.tracking_number || "")) handleUpdateTracking(order.id, e.target.value);
+                                    }} />
                                 </TableCell>
                                 <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                                   {new Date(order.created_at).toLocaleDateString()}<br />
@@ -562,66 +545,102 @@ const Admin = () => {
           {/* ═══════ SITE SETTINGS ═══════ */}
           {activeTab === "settings" && (
             <div className="space-y-6 animate-fade-in max-w-2xl">
+              {/* Banner */}
               <Card>
                 <CardHeader>
                   <CardTitle>Homepage Banner</CardTitle>
-                  <CardDescription>Edit the promotional banner text shown at the top of your website</CardDescription>
+                  <CardDescription>Promotional banner at the top of your website</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
                     <Label>Banner Text</Label>
-                    <Input
-                      value={currentSettings.banner_text || ""}
-                      onChange={e => setSettingsForm(prev => ({ ...prev, banner_text: e.target.value }))}
-                      placeholder="Enter promotional text..."
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">Leave empty to hide the banner</p>
+                    <Input value={currentSettings.banner_text || ""} onChange={e => setSettingsForm(prev => ({ ...prev, banner_text: e.target.value }))} placeholder="Enter promotional text..." />
+                    <p className="text-xs text-muted-foreground mt-1">Leave empty to hide</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Switch
-                      checked={currentSettings.banner_enabled === "true"}
-                      onCheckedChange={v => setSettingsForm(prev => ({ ...prev, banner_enabled: v ? "true" : "false" }))}
-                    />
+                    <Switch checked={currentSettings.banner_enabled === "true"} onCheckedChange={v => setSettingsForm(prev => ({ ...prev, banner_enabled: v ? "true" : "false" }))} />
                     <Label>Show Banner</Label>
                   </div>
                 </CardContent>
               </Card>
 
+              {/* Hero Section */}
               <Card>
                 <CardHeader>
                   <CardTitle>Hero Section</CardTitle>
-                  <CardDescription>Edit the main homepage hero section content</CardDescription>
+                  <CardDescription>Main homepage hero section content & background</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
                     <Label>Badge Text</Label>
-                    <Input
-                      value={currentSettings.hero_badge || ""}
-                      onChange={e => setSettingsForm(prev => ({ ...prev, hero_badge: e.target.value }))}
-                      placeholder="#1 Auto Spare Parts Store"
-                    />
+                    <Input value={currentSettings.hero_badge || ""} onChange={e => setSettingsForm(prev => ({ ...prev, hero_badge: e.target.value }))} placeholder="#1 Auto Spare Parts Store" />
                   </div>
                   <div>
                     <Label>Hero Title</Label>
-                    <Input
-                      value={currentSettings.hero_title || ""}
-                      onChange={e => setSettingsForm(prev => ({ ...prev, hero_title: e.target.value }))}
-                      placeholder="Find The Right Spare Parts..."
-                    />
+                    <Input value={currentSettings.hero_title || ""} onChange={e => setSettingsForm(prev => ({ ...prev, hero_title: e.target.value }))} placeholder="Find The Right Spare Parts..." />
                   </div>
                   <div>
                     <Label>Hero Subtitle</Label>
-                    <Textarea
-                      value={currentSettings.hero_subtitle || ""}
-                      onChange={e => setSettingsForm(prev => ({ ...prev, hero_subtitle: e.target.value }))}
-                      rows={2}
-                    />
+                    <Textarea value={currentSettings.hero_subtitle || ""} onChange={e => setSettingsForm(prev => ({ ...prev, hero_subtitle: e.target.value }))} rows={2} />
+                  </div>
+                  <div>
+                    <Label>Hero Background Image</Label>
+                    <div className="flex gap-2 mt-1">
+                      <Input value={currentSettings.hero_bg_image || ""} onChange={e => setSettingsForm(prev => ({ ...prev, hero_bg_image: e.target.value }))} placeholder="Image URL..." className="flex-1" />
+                      <input type="file" accept="image/*" ref={heroBgRef} className="hidden" onChange={handleHeroBgUpload} />
+                      <Button type="button" variant="outline" size="sm" onClick={() => heroBgRef.current?.click()} disabled={uploading}>
+                        <Upload className="h-4 w-4 mr-1" /> {uploading ? "..." : "Upload"}
+                      </Button>
+                    </div>
+                    {(currentSettings.hero_bg_image) && (
+                      <img src={currentSettings.hero_bg_image} alt="Hero BG" className="w-full h-24 rounded object-cover mt-2 border" />
+                    )}
                   </div>
                 </CardContent>
               </Card>
 
+              {/* Feature Texts */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Feature Badges</CardTitle>
+                  <CardDescription>Text shown under the hero search (Free Shipping, Warranty, etc.)</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div><Label>Feature 1</Label><Input value={currentSettings.feature_text_1 || ""} onChange={e => setSettingsForm(prev => ({ ...prev, feature_text_1: e.target.value }))} placeholder="Free Shipping $99+" /></div>
+                  <div><Label>Feature 2</Label><Input value={currentSettings.feature_text_2 || ""} onChange={e => setSettingsForm(prev => ({ ...prev, feature_text_2: e.target.value }))} placeholder="Warranty Covered" /></div>
+                  <div><Label>Feature 3</Label><Input value={currentSettings.feature_text_3 || ""} onChange={e => setSettingsForm(prev => ({ ...prev, feature_text_3: e.target.value }))} placeholder="Same Day Dispatch" /></div>
+                </CardContent>
+              </Card>
+
+              {/* Social Media */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2"><Globe className="h-5 w-5" /> Social Media Links</CardTitle>
+                  <CardDescription>Update your social media profile URLs</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div><Label>Facebook</Label><Input value={currentSettings.social_facebook || ""} onChange={e => setSettingsForm(prev => ({ ...prev, social_facebook: e.target.value }))} placeholder="https://facebook.com/..." /></div>
+                  <div><Label>Twitter / X</Label><Input value={currentSettings.social_twitter || ""} onChange={e => setSettingsForm(prev => ({ ...prev, social_twitter: e.target.value }))} placeholder="https://twitter.com/..." /></div>
+                  <div><Label>Instagram</Label><Input value={currentSettings.social_instagram || ""} onChange={e => setSettingsForm(prev => ({ ...prev, social_instagram: e.target.value }))} placeholder="https://instagram.com/..." /></div>
+                  <div><Label>YouTube</Label><Input value={currentSettings.social_youtube || ""} onChange={e => setSettingsForm(prev => ({ ...prev, social_youtube: e.target.value }))} placeholder="https://youtube.com/..." /></div>
+                </CardContent>
+              </Card>
+
+              {/* Contact Info */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Contact Information</CardTitle>
+                  <CardDescription>Shown in footer and contact page</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div><Label>Phone</Label><Input value={currentSettings.contact_phone || ""} onChange={e => setSettingsForm(prev => ({ ...prev, contact_phone: e.target.value }))} /></div>
+                  <div><Label>Email</Label><Input value={currentSettings.contact_email || ""} onChange={e => setSettingsForm(prev => ({ ...prev, contact_email: e.target.value }))} /></div>
+                  <div><Label>Address</Label><Textarea value={currentSettings.contact_address || ""} onChange={e => setSettingsForm(prev => ({ ...prev, contact_address: e.target.value }))} rows={2} /></div>
+                </CardContent>
+              </Card>
+
               <Button onClick={handleSaveSettings} size="lg" className="w-full" disabled={Object.keys(settingsForm).length === 0}>
-                Save Settings
+                Save All Settings
               </Button>
             </div>
           )}
@@ -656,22 +675,33 @@ const Admin = () => {
               <div><Label>Rating (0-5)</Label><Input type="number" step="0.1" min="0" max="5" value={editingProduct.rating} onChange={e => updateField("rating", +e.target.value)} /></div>
             </div>
 
-            {/* Main Image */}
+            {/* Main Image - Direct Upload */}
             <div>
-              <Label>Main Image URL</Label>
-              <Input value={editingProduct.image_url} onChange={e => updateField("image_url", e.target.value)} placeholder="https://..." />
+              <Label>Main Image</Label>
+              <div className="flex gap-2 mt-1">
+                <input type="file" accept="image/*" ref={mainImageRef} className="hidden" onChange={handleMainImageUpload} />
+                <Button type="button" variant="outline" className="flex-1" onClick={() => mainImageRef.current?.click()} disabled={uploading}>
+                  <Upload className="h-4 w-4 mr-2" /> {uploading ? "Uploading..." : "Upload from PC"}
+                </Button>
+              </div>
               {editingProduct.image_url && (
-                <img src={editingProduct.image_url} alt="Preview" className="w-20 h-20 rounded object-cover mt-2 border" />
+                <div className="relative inline-block mt-2">
+                  <img src={editingProduct.image_url} alt="Preview" className="w-20 h-20 rounded object-cover border" />
+                  <button onClick={() => updateField("image_url", "")}
+                    className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center">
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
               )}
             </div>
 
-            {/* Additional Images */}
+            {/* Additional Images - Direct Upload */}
             <div>
               <Label>Additional Images</Label>
               <div className="flex gap-2 mt-1">
-                <Input value={newImageUrl} onChange={e => setNewImageUrl(e.target.value)} placeholder="Paste image URL..." className="flex-1" />
-                <Button type="button" size="sm" onClick={addImageUrl} disabled={!newImageUrl.trim()}>
-                  <Plus className="h-4 w-4" />
+                <input type="file" accept="image/*" multiple ref={additionalImageRef} className="hidden" onChange={handleAdditionalImageUpload} />
+                <Button type="button" variant="outline" className="flex-1" onClick={() => additionalImageRef.current?.click()} disabled={uploading}>
+                  <Upload className="h-4 w-4 mr-2" /> {uploading ? "Uploading..." : "Upload Images"}
                 </Button>
               </div>
               {editingProduct.additional_images.length > 0 && (
@@ -693,7 +723,7 @@ const Admin = () => {
               <div className="flex items-center gap-2"><Switch checked={editingProduct.in_stock} onCheckedChange={v => updateField("in_stock", v)} /><Label>In Stock</Label></div>
               <div className="flex items-center gap-2"><Switch checked={editingProduct.featured} onCheckedChange={v => updateField("featured", v)} /><Label>Featured</Label></div>
             </div>
-            <Button className="w-full" onClick={handleSaveProduct}>
+            <Button className="w-full" onClick={handleSaveProduct} disabled={uploading}>
               {editingProduct.id ? "Update Product" : "Add Product"}
             </Button>
           </div>
@@ -706,7 +736,6 @@ const Admin = () => {
   );
 };
 
-// Order detail dialog component
 const OrderDetailDialog = ({ orderId, orders, onClose }: { orderId: string | null; orders: Order[]; onClose: () => void }) => {
   const order = orders.find(o => o.id === orderId);
   const { data: items = [] } = useQuery({
@@ -724,9 +753,7 @@ const OrderDetailDialog = ({ orderId, orders, onClose }: { orderId: string | nul
   return (
     <Dialog open={!!orderId} onOpenChange={() => onClose()}>
       <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Order {order.order_number}</DialogTitle>
-        </DialogHeader>
+        <DialogHeader><DialogTitle>Order {order.order_number}</DialogTitle></DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div><span className="text-muted-foreground">Customer:</span><br /><span className="font-medium">{order.shipping_name || order.guest_name || "Guest"}</span></div>
