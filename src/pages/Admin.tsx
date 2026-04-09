@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Package, ShoppingCart, FolderOpen, Settings, Plus, Search, Edit, Trash2,
   DollarSign, Eye, LogOut, Upload, Clock, CheckCircle2,
-  Truck, XCircle, Image as ImageIcon, X, AlertTriangle, Users, Globe
+  Truck, XCircle, Image as ImageIcon, X, AlertTriangle, Users, Globe, TrendingUp
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,8 @@ import { useImageUpload } from "@/hooks/useImageUpload";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import UserManagement from "@/components/admin/UserManagement";
+import ProfitDashboard from "@/components/admin/ProfitDashboard";
 
 const statusConfig: Record<string, { label: string; color: string; icon: any }> = {
   confirmed: { label: "Confirmed", color: "bg-warning/10 text-warning border-warning/20", icon: Clock },
@@ -66,9 +68,11 @@ const Admin = () => {
 
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { id: "profit", label: "Profit & Revenue", icon: TrendingUp },
     { id: "products", label: "Products", icon: Package },
     { id: "orders", label: "Orders", icon: ShoppingCart },
     { id: "categories", label: "Categories", icon: FolderOpen },
+    { id: "users", label: "Users & Roles", icon: Users },
     { id: "settings", label: "Site Settings", icon: Settings },
   ];
 
