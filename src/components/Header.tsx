@@ -204,12 +204,35 @@ const Header = () => {
         </div>
 
         {searchOpen && (
-          <form onSubmit={handleSearch} className="pb-3 md:hidden animate-fade-in">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input placeholder="Search parts..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" autoFocus />
-            </div>
-          </form>
+          <div className="pb-3 md:hidden animate-fade-in relative" ref={searchOpen ? searchRef : undefined}>
+            <form onSubmit={handleSearch}>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input placeholder="Search parts..." value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onFocus={() => searchResults.length > 0 && setShowResults(true)}
+                  className="pl-9" autoFocus />
+              </div>
+            </form>
+            {showResults && searchResults.length > 0 && (
+              <div className="absolute top-full left-0 right-0 bg-background border rounded-lg shadow-xl overflow-hidden z-50 animate-fade-in mx-4">
+                {searchResults.map(p => (
+                  <button key={p.id} onClick={() => goToProduct(p.id)}
+                    className="w-full flex items-center gap-3 p-3 hover:bg-accent transition-colors text-left">
+                    {p.image_url ? (
+                      <img src={p.image_url} alt="" className="w-10 h-10 rounded object-cover" />
+                    ) : (
+                      <div className="w-10 h-10 rounded bg-muted" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{p.name}</p>
+                      <p className="text-xs text-primary font-bold">${Number(p.price).toFixed(2)}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </header>
