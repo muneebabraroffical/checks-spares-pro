@@ -360,7 +360,17 @@ const Admin = () => {
             </div>
           )}
 
-          {/* ═══════ PRODUCTS ═══════ */}
+          {/* ═══════ PROFIT & REVENUE ═══════ */}
+          {activeTab === "profit" && (
+            <div className="animate-fade-in">
+              <ProfitDashboard orders={orders} />
+            </div>
+          )}
+
+          {/* ═══════ USERS & ROLES ═══════ */}
+          {activeTab === "users" && <UserManagement />}
+
+
           {activeTab === "products" && (
             <div className="space-y-4 animate-fade-in">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
