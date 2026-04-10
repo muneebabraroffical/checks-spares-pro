@@ -175,9 +175,9 @@ const Header = () => {
               <SheetTrigger asChild className="lg:hidden">
                 <Button variant="ghost" size="icon"><Menu className="h-5 w-5" /></Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-80">
+              <SheetContent side="right" className="w-80 flex flex-col overflow-hidden">
                 <SheetTitle>Menu</SheetTitle>
-                <nav className="flex flex-col gap-4 mt-8">
+                <nav className="flex flex-col gap-4 mt-8 overflow-y-auto flex-1 pb-8">
                   <Link to="/" className="text-lg font-medium hover:text-primary transition-colors">Home</Link>
                   <Link to="/shop" className="text-lg font-medium hover:text-primary transition-colors">Shop All</Link>
                   <div className="border-t pt-4">
